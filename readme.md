@@ -481,6 +481,4 @@ Every Feign client has a fallback:
 | `RateLimiterClientFallback` | Allows request (fail-open) |
 | `SignatureClientFallback` | Returns CLEAN — no match (fail-open) |
 
-Kafka consumers are idempotent — duplicate events are detected via `eventId` / `alertId` UUID check before persisting.#   d e e p - p a c k e t - i n s p e c t i o n - s y s t e m 
- 
- 
+Kafka consumers are idempotent — duplicate events are detected via `eventId` / `alertId` UUID check before persisting.
