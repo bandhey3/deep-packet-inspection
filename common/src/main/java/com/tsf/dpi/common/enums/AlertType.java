@@ -1,0 +1,15 @@
+package com.tsf.dpi.common.enums;
+
+public enum AlertType {
+    THREAT_DETECTED,
+    ANOMALY_DETECTED,
+    IP_BLOCKED,
+    IP_BLACKLISTED,
+    CONNECTION_TERMINATED,
+    RATE_LIMIT_EXCEEDED,
+    ALERT_TRIGGERED,
+    ALERT_SENT,
+    SYSTEM_ERROR,
+    SERVICE_DOWN,
+    UNKNOWN
+}

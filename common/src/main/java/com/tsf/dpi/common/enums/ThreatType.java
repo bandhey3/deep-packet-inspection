@@ -1,0 +1,24 @@
+package com.tsf.dpi.common.enums;
+
+public enum ThreatType {
+    CLEAN,
+    SQL_INJECTION,
+    COMMAND_INJECTION,
+    PATH_TRAVERSAL,
+    XSS,
+    CSRF,
+    DDOS,
+    HTTP_FLOOD,
+    PORT_SCAN,
+    BRUTE_FORCE,
+    MALWARE,
+    RANSOMWARE,
+    TROJAN,
+    BOTNET_TRAFFIC,
+    DNS_TUNNELING,
+    SUSPICIOUS_PAYLOAD,
+    PROTOCOL_ANOMALY,
+    SUSPICIOUS_USER_AGENT,
+    ANOMALY,
+    UNKNOWN
+}

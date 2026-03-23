@@ -1,0 +1,57 @@
+spring:
+  application:
+    name: discovery-service
+
+server:
+  port: ${PORT:8761}
+
+# ── Eureka server config ──────────────────────────────────────────────────────
+eureka:
+  instance:
+    hostname: ${EUREKA_HOSTNAME:localhost}
+
+  client:
+    # This IS the registry — it must not register with itself
+    register-with-eureka: false
+    fetch-registry: false
+    service-url:
+      defaultZone: http://${eureka.instance.hostname}:${server.port}/eureka
+
+  server:
+    # Wait for this many services to register before serving traffic
+    # Prevents the gateway from routing to services that haven't registered yet
+    wait-time-in-ms-when-sync-empty: 0
+    # Evict unresponsive instances faster in dev (default is 60s)
+    eviction-interval-timer-in-ms: ${EVICTION_INTERVAL:5000}
+    # Disable self-preservation in dev so dead instances are removed immediately
+    # Set to true in production
+    enable-self-preservation: ${SELF_PRESERVATION:false}
+
+# ── Actuator ─────────────────────────────────────────────────────────────────
+# /actuator/health used by docker-compose healthcheck
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+logging:
+  level:
+    com.netflix.eureka:       WARN
+    com.netflix.discovery:    WARN
+    com.tsf.dpi.discovery:    INFO
+
+
+# Swagger UI config — add to every service
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+    tags-sorter: alpha
+    operations-sorter: alpha

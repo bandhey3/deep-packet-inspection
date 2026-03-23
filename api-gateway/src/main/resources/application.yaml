@@ -1,0 +1,173 @@
+spring:
+  application:
+    name: api-gateway
+
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+        - name: Retry
+          args:
+            retries: 3
+            # FIX: removed GATEWAY_TIMEOUT — retrying a timeout triples the wait time
+            statuses: BAD_GATEWAY, SERVICE_UNAVAILABLE
+            methods: GET
+            backoff:
+              firstBackoff: 100ms
+              maxBackoff:   500ms
+              factor:       2
+
+      httpclient:
+        connect-timeout: ${GATEWAY_CONNECT_TIMEOUT:3000}
+        response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:30s}
+
+      routes:
+
+        - id: dpi-engine
+          uri: lb://dpi-engine
+          predicates:
+            - Path=/api/inspect/**
+
+        - id: signature-service
+          uri: lb://signature-service
+          predicates:
+            - Path=/api/signatures/**
+
+        - id: firewall-service
+          uri: lb://firewall-service
+          predicates:
+            - Path=/api/firewall/**
+
+        - id: rate-limiter-service
+          uri: lb://rate-limiter-service
+          predicates:
+            - Path=/api/rate-limiter/**
+
+        - id: alert-service
+          uri: lb://alert-service
+          predicates:
+            - Path=/api/alerts/**
+
+        - id: notification-service
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/notifications/**
+
+        - id: audit-service
+          uri: lb://audit-service
+          predicates:
+            - Path=/api/audit/**
+
+        - id: discovery-service
+          uri: lb://discovery-service
+          predicates:
+            - Path=/eureka/web/**
+          filters:
+            - RewritePath=/eureka/web/(?<segment>.*), /${segment}
+
+        - id: dpi-engine-docs
+          uri: lb://dpi-engine
+          predicates:
+            - Path=/api-engine/api-docs
+          filters:
+            - RewritePath=/api-engine/api-docs, /api-docs
+
+        - id: signature-docs
+          uri: lb://signature-service
+          predicates:
+            - Path=/api-signature/api-docs
+          filters:
+            - RewritePath=/api-signature/api-docs, /api-docs
+
+        - id: firewall-docs
+          uri: lb://firewall-service
+          predicates:
+            - Path=/api-fw/api-docs
+          filters:
+            - RewritePath=/api-fw/api-docs, /api-docs
+
+        - id: rate-limiter-docs
+          uri: lb://rate-limiter-service
+          predicates:
+            - Path=/api-rl/api-docs
+          filters:
+            - RewritePath=/api-rl/api-docs, /api-docs
+
+        - id: alert-docs
+          uri: lb://alert-service
+          predicates:
+            - Path=/api-alert/api-docs
+          filters:
+            - RewritePath=/api-alert/api-docs, /api-docs
+
+        - id: notification-docs
+          uri: lb://notification-service
+          predicates:
+            - Path=/api-notification/api-docs
+          filters:
+            - RewritePath=/api-notification/api-docs, /api-docs
+
+        - id: audit-docs
+          uri: lb://audit-service
+          predicates:
+            - Path=/api-audit/api-docs
+          filters:
+            - RewritePath=/api-audit/api-docs, /api-docs
+
+server:
+  port: ${PORT:8080}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,gateway
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+gateway:
+  cors:
+    allowed-origins: ${GATEWAY_CORS_ORIGINS:*}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+    urls:
+      - name: dpi-engine
+        url: /api-engine/api-docs
+      - name: signature-service
+        url: /api-signature/api-docs
+      - name: firewall-service
+        url: /api-fw/api-docs
+      - name: rate-limiter-service
+        url: /api-rl/api-docs
+      - name: alert-service
+        url: /api-alert/api-docs
+      - name: notification-service
+        url: /api-notification/api-docs
+      - name: audit-service
+        url: /api-audit/api-docs
+
+logging:
+  level:
+    com.tsf.dpi.gateway:                     INFO
+    org.springframework.cloud.gateway:       INFO
+    org.springframework.cloud.gateway.route: DEBUG

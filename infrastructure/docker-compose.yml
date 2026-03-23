@@ -1,0 +1,407 @@
+
+# ── Networks ─────────────────────────────────────────────────────────────────
+networks:
+  dpi-network:
+    driver: bridge
+
+# ── Volumes ───────────────────────────────────────────────────────────────────
+volumes:
+  postgres-data:
+  redis-data:
+  kafka-data:
+  prometheus-data:
+
+services:
+
+  # ── TIER 1: INFRASTRUCTURE ─────────────────────────────────────────────────
+
+  postgres:
+    image: postgres:15
+    container_name: dpi-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    networks:
+      - dpi-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    container_name: dpi-redis
+    restart: unless-stopped
+    command: redis-server /usr/local/etc/redis/redis.conf
+    volumes:
+      - redis-data:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    networks:
+      - dpi-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    container_name: dpi-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME:   2000
+    networks:
+      - dpi-network
+    # FIX: nc is not available in this image.
+    # Use /dev/tcp bash built-in which is always available.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo ruok | timeout 5 bash -c 'cat > /dev/tcp/localhost/2181'"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: dpi-kafka
+    restart: unless-stopped
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER_ID:                        1
+      KAFKA_ZOOKEEPER_CONNECT:                zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE:        "false"
+      KAFKA_LOG_RETENTION_HOURS:              168
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    ports:
+      - "29092:29092"
+    networks:
+      - dpi-network
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: dpi-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - dpi-network
+    volumes:
+      - ./kafka/topics.sh:/topics.sh
+    entrypoint: ["bash", "/topics.sh"]
+    restart: "no"
+
+  discovery:
+    build:
+      context: ../discovery-service
+      dockerfile: Dockerfile
+    container_name: dpi-discovery
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SERVER_PORT: 8761
+    ports:
+      - "8761:8761"
+    networks:
+      - dpi-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 40s
+
+  # ── TIER 2: CORE REST SERVICES ─────────────────────────────────────────────
+
+  signature-service:
+    build:
+      context: ../signature-service
+      dockerfile: Dockerfile
+    container_name: dpi-signature
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SERVER_PORT: 4002
+      DB_URL:      jdbc:postgresql://postgres:5432/${SIGNATURE_DB}
+      DB_USER:     ${POSTGRES_USER}
+      DB_PASS:     ${POSTGRES_PASSWORD}
+      EUREKA_URL:  http://discovery:8761/eureka
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+    ports:
+      - "4002:4002"
+    networks:
+      - dpi-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4002/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 60s
+
+  firewall-service:
+    build:
+      context: ../firewall-service
+      dockerfile: Dockerfile
+    container_name: dpi-firewall
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SERVER_PORT: 4003
+      DB_URL:      jdbc:postgresql://postgres:5432/${FIREWALL_DB}
+      DB_USER:     ${POSTGRES_USER}
+      DB_PASS:     ${POSTGRES_PASSWORD}
+      EUREKA_URL:  http://discovery:8761/eureka
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+    ports:
+      - "4003:4003"
+    networks:
+      - dpi-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4003/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 60s
+
+  rate-limiter-service:
+    build:
+      context: ../rate-limiter-service
+      dockerfile: Dockerfile
+    container_name: dpi-rate-limiter
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SERVER_PORT: 4004
+      REDIS_HOST:  redis
+      REDIS_PORT:  6379
+      EUREKA_URL:  http://discovery:8761/eureka
+    depends_on:
+      redis:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+    ports:
+      - "4004:4004"
+    networks:
+      - dpi-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4004/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 60s
+
+  # ── TIER 3: DPI ENGINE ─────────────────────────────────────────────────────
+
+  dpi-engine:
+    build:
+      context: ../dpi-engine
+      dockerfile: Dockerfile
+    container_name: dpi-engine
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SERVER_PORT:   4001
+      DB_URL:        jdbc:postgresql://postgres:5432/${ENGINE_DB}
+      DB_USER:       ${POSTGRES_USER}
+      DB_PASS:       ${POSTGRES_PASSWORD}
+      KAFKA_BROKERS: kafka:9092
+      EUREKA_URL:    http://discovery:8761/eureka
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+      signature-service:
+        condition: service_healthy
+      firewall-service:
+        condition: service_healthy
+      rate-limiter-service:
+        condition: service_healthy
+    ports:
+      - "4001:4001"
+    networks:
+      - dpi-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4001/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 60s
+
+  # ── TIER 4: ASYNC CONSUMERS ────────────────────────────────────────────────
+
+  alert-service:
+    build:
+      context: ../alert-service
+      dockerfile: Dockerfile
+    container_name: dpi-alert
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SERVER_PORT:   4005
+      DB_URL:        jdbc:postgresql://postgres:5432/${ALERT_DB}
+      DB_USER:       ${POSTGRES_USER}
+      DB_PASS:       ${POSTGRES_PASSWORD}
+      KAFKA_BROKERS: kafka:9092
+      EUREKA_URL:    http://discovery:8761/eureka
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+    ports:
+      - "4005:4005"
+    networks:
+      - dpi-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4005/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 60s
+
+  notification-service:
+    build:
+      context: ../notification-service
+      dockerfile: Dockerfile
+    container_name: dpi-notification
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SERVER_PORT:   4006
+      DB_URL:        jdbc:postgresql://postgres:5432/${NOTIFICATION_DB}
+      DB_USER:       ${POSTGRES_USER}
+      DB_PASS:       ${POSTGRES_PASSWORD}
+      KAFKA_BROKERS: kafka:9092
+      EUREKA_URL:    http://discovery:8761/eureka
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+    ports:
+      - "4006:4006"
+    networks:
+      - dpi-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4006/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 60s
+
+  audit-service:
+    build:
+      context: ../audit-service
+      dockerfile: Dockerfile
+    container_name: dpi-audit
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SERVER_PORT:   4007
+      DB_URL:        jdbc:postgresql://postgres:5432/${AUDIT_DB}
+      DB_USER:       ${POSTGRES_USER}
+      DB_PASS:       ${POSTGRES_PASSWORD}
+      KAFKA_BROKERS: kafka:9092
+      EUREKA_URL:    http://discovery:8761/eureka
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+    ports:
+      - "4007:4007"
+    networks:
+      - dpi-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4007/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 60s
+
+  # ── TIER 5: GATEWAY + OBSERVABILITY ───────────────────────────────────────
+
+  api-gateway:
+    build:
+      context: ../api-gateway
+      dockerfile: Dockerfile
+    container_name: dpi-gateway
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SERVER_PORT: 8080
+      EUREKA_URL:  http://discovery:8761/eureka
+    depends_on:
+      discovery:
+        condition: service_healthy
+      dpi-engine:
+        condition: service_healthy
+      signature-service:
+        condition: service_healthy
+      firewall-service:
+        condition: service_healthy
+      rate-limiter-service:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    networks:
+      - dpi-network
+
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: dpi-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - dpi-network
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"

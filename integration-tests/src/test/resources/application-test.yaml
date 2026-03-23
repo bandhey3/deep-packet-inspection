@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: integration-tests
+
+
+  # Disable mail autoconfiguration — no real SMTP in tests
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.mail.MailSenderAutoConfiguration
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+
+  kafka:
+    consumer:
+      auto-offset-reset: earliest
+      properties:
+        spring.json.trusted.packages: com.tsf.dpi.common.dto
+    producer:
+      key-serializer:   org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+feign:
+  circuitbreaker:
+    enabled: false
+
+# small window for rate-limit tests — overridden per test via @TestPropertySource
+rate-limiter:
+  window-size-seconds: 60
+  max-requests: 100
+
+logging:
+  level:
+    com.tsf.dpi: INFO
+    org.springframework.kafka: WARN
+    org.testcontainers: WARN
+
