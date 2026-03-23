@@ -397,7 +397,7 @@ deep-packet-inspection-system/
 
 ## 📄 Documented By
 
-### SDE - [Lucky Kumar Bandhey](www.linkedin.com/in/luckybandhey01)
+### Software Development Engineer — [Lucky Kumar Bandhey](https://www.linkedin.com/in/luckybandhey01)
 
 ---
 
