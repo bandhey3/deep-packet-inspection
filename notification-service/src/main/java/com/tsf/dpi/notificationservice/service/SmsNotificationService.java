@@ -6,16 +6,13 @@ import com.tsf.dpi.notificationservice.entity.NotificationStatus;
 import com.tsf.dpi.notificationservice.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import okhttp3.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.reactive.function.client.WebClient;
 
 import java.time.LocalDateTime;
-import java.util.List;
-
-
+import java.time.format.DateTimeFormatter;
 
 @Service
 @RequiredArgsConstructor
@@ -23,7 +20,6 @@ import java.util.List;
 public class SmsNotificationService {
 
     private final NotificationRepository notificationRepository;
-    private final WebClient.Builder webClientBuilder;
 
     @Value("${notification.sms.api-key:}")
     private String apiKey;
@@ -31,15 +27,14 @@ public class SmsNotificationService {
     @Value("${notification.sms.recipient:}")
     private String recipientPhone;
 
-    // Base URL only (important)
-    @Value("${notification.sms.api-url:https://www.fast2sms.com}")
-    private String baseUrl;
+    private final OkHttpClient client = new OkHttpClient();
 
     @Async
     public void notify(AlertEvent event) {
-        if (apiKey == null || apiKey.isBlank()) {
-            log.warn("Fast2SMS API key not configured — skipping SMS for alertId: {}",
-                    event.getAlertId());
+        log.info("Triggering SMS notification for alertId: {}", event.getAlertId());
+
+        if (apiKey == null || apiKey.isBlank() || recipientPhone == null || recipientPhone.isBlank()) {
+            log.warn("Fast2SMS configuration missing — skipping SMS for alertId: {}", event.getAlertId());
             return;
         }
 
@@ -48,29 +43,38 @@ public class SmsNotificationService {
         String errorMessage = null;
 
         try {
-            WebClient client = webClientBuilder.baseUrl(baseUrl).build();
+            MediaType mediaType = MediaType.parse("application/json");
 
-            String response = client.get()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/dev/bulkV2")
-                            .queryParam("authorization", apiKey)
-                            .queryParam("route", "q")
-                            .queryParam("numbers", recipientPhone)
-                            .queryParam("message", message)
-                            .queryParam("flash", "0")
-                            .build())
-                    .retrieve()
-                    .bodyToMono(String.class)
-                    .block();
+            // ✅ JSON request body
+            String jsonBody = String.format(
+                    "{\"route\":\"q\",\"message\":\"%s\",\"numbers\":\"%s\",\"flash\":\"1\",\"sms_details\":\"1\"}",
+                    message,
+                    recipientPhone
+            );
 
-            if (response != null && response.contains("\"return\":true")) {
+            RequestBody body = RequestBody.create(mediaType, jsonBody);
+
+            Request request = new Request.Builder()
+                    .url("https://www.fast2sms.com/dev/bulkV2")
+                    .post(body)
+                    .addHeader("accept", "application/json")
+                    .addHeader("authorization", apiKey)
+                    .addHeader("content-type", "application/json")
+                    .build();
+
+            Response response = client.newCall(request).execute();
+
+            String responseBody = response.body() != null ? response.body().string() : null;
+
+            log.info("Fast2SMS API response for alertId {}: {}", event.getAlertId(), responseBody);
+
+            if (response.isSuccessful() && responseBody != null && responseBody.contains("\"return\":true")) {
                 status = NotificationStatus.SUCCESS;
-                log.info("SMS sent via Fast2SMS — alertId: {}, to: {}, severity: {}",
+                log.info("SMS successfully sent — alertId: {}, to: {}, severity: {}",
                         event.getAlertId(), recipientPhone, event.getSeverity());
             } else {
-                errorMessage = "Fast2SMS returned: " + response;
-                log.warn("SMS failed — alertId: {}, response: {}",
-                        event.getAlertId(), response);
+                errorMessage = responseBody;
+                log.warn("SMS failed — alertId: {}, response: {}", event.getAlertId(), responseBody);
             }
 
         } catch (Exception e) {
@@ -78,6 +82,7 @@ public class SmsNotificationService {
             log.error("SMS send failed — alertId: {}: {}", event.getAlertId(), e.getMessage());
         }
 
+        // ✅ Save to DB
         notificationRepository.save(NotificationLog.builder()
                 .alertId(event.getAlertId())
                 .channel("SMS")
@@ -93,23 +98,21 @@ public class SmsNotificationService {
                 .build());
     }
 
-    @Transactional(readOnly = true)
-    public List<NotificationLog> getFailedSms() {
-        return notificationRepository
-                .findByStatusAndChannelOrderByCreatedAtAsc(NotificationStatus.FAILED, "SMS");
-    }
-
-    @Transactional(readOnly = true)
-    public List<NotificationLog> getSentSms() {
-        return notificationRepository
-                .findByStatusAndChannelOrderByCreatedAtAsc(NotificationStatus.SUCCESS, "SMS");
-    }
-
     private String buildSmsMessage(AlertEvent event) {
-        return String.format("DPI ALERT [%s] %s detected from %s. ID: %s",
-                event.getSeverity(),
-                event.getThreatType(),
-                event.getSourceIp(),
-                event.getAlertId().toString().substring(0, 8));
+
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("HH:mm dd-MM");
+
+        String time = event.getDetectedAt() != null
+                ? event.getDetectedAt().format(formatter)
+                : "NA";
+
+        return String.format(
+                "ALERT %s | %s | %s -> %s | %s",
+                event.getSeverity(),          // CRITICAL
+                event.getThreatType(),        // SQL_INJECTION
+                event.getSourceIp(),          // SRC
+                event.getDestinationIp(),     // DST
+                time                          // formatted time
+        );
     }
 }

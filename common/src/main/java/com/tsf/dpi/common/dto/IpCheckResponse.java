@@ -1,19 +1,16 @@
-package com.tsf.dpi.dpiengine.client.dto;
+package com.tsf.dpi.common.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
-
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class BlockRequest {
+public class IpCheckResponse {
     private String ip;
+    private boolean blocked;
     private String reason;
-    private String blockedBy;
-    private LocalDateTime expiresAt;  // null = permanent block
 }

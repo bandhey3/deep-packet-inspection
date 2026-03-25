@@ -1,8 +1,8 @@
 package com.tsf.dpi.dpiengine.client;
 
 import com.tsf.dpi.common.enums.ThreatType;
-import com.tsf.dpi.dpiengine.client.dto.SignatureMatchRequest;
-import com.tsf.dpi.dpiengine.client.dto.SignatureMatchResponse;
+import com.tsf.dpi.common.dto.SignatureMatchRequest;
+import com.tsf.dpi.common.dto.SignatureMatchResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 

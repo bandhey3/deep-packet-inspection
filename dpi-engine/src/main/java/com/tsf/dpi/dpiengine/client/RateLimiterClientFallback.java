@@ -1,7 +1,7 @@
 package com.tsf.dpi.dpiengine.client;
 
 import com.tsf.dpi.common.dto.RateLimitResponse;
-import com.tsf.dpi.dpiengine.client.dto.RateLimitRequest;
+import com.tsf.dpi.common.dto.RateLimitRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 

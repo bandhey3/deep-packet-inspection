@@ -1,8 +1,8 @@
 package com.tsf.dpi.dpiengine.client;
 
-import com.tsf.dpi.dpiengine.client.dto.BlockRequest;
-import com.tsf.dpi.dpiengine.client.dto.BlockedIpResponse;
-import com.tsf.dpi.dpiengine.client.dto.IpCheckResponse;
+import com.tsf.dpi.common.dto.BlockRequest;
+import com.tsf.dpi.common.dto.BlockedIpResponse;
+import com.tsf.dpi.common.dto.IpCheckResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.*;
 

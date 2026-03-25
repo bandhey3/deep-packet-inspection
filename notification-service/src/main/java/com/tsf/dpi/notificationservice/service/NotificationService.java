@@ -28,8 +28,8 @@ public class NotificationService {
 
         switch (event.getSeverity()) {
             case CRITICAL -> {
-                emailNotificationService.notify(event);
                 smsNotificationService.notify(event);
+                emailNotificationService.notify(event);
             }
             case HIGH, MEDIUM -> emailNotificationService.notify(event);
             case LOW -> log.debug("LOW severity — no notification for alertId: {}",

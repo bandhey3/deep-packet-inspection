@@ -1,7 +1,8 @@
 package com.tsf.dpi.ratelimiterservice.controller;
 
+import com.tsf.dpi.common.dto.RateLimitRequest;
 import com.tsf.dpi.common.dto.RateLimitResponse;
-import com.tsf.dpi.ratelimiterservice.dto.RateLimitRequest;
+
 import com.tsf.dpi.ratelimiterservice.service.RateLimiterService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;

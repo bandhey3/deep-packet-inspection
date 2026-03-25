@@ -33,6 +33,7 @@
             </exclusions>
         </dependency>
 
+
         <!-- gateway uses WebFlux — needs different artifact -->
         <dependency>
             <groupId>org.springdoc</groupId>

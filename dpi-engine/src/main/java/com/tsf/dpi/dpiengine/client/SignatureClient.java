@@ -1,7 +1,7 @@
 package com.tsf.dpi.dpiengine.client;
 
-import com.tsf.dpi.dpiengine.client.dto.SignatureMatchRequest;
-import com.tsf.dpi.dpiengine.client.dto.SignatureMatchResponse;
+import com.tsf.dpi.common.dto.SignatureMatchRequest;
+import com.tsf.dpi.common.dto.SignatureMatchResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;

@@ -1,6 +1,5 @@
-package com.tsf.dpi.ratelimiterservice.dto;
+package com.tsf.dpi.common.dto;
 
-import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -11,10 +10,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class RateLimitRequest {
-
-    @NotBlank(message = "IP address is required")
     private String ip;
-
-    // optional — allows per-endpoint rate limiting
     private String endpoint;
 }

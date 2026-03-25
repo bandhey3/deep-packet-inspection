@@ -84,7 +84,7 @@ notification:
     recipient: ${MAIL_TO:}
   sms:
     recipient: ${SMS_NUMBER:}
-    api-url:   ${SMS_API_URL:}
+    api-url:   ${SMS_API_URL:https://www.fast2sms.com}
     api-key:   ${SMS_API_KEY:}
 
 

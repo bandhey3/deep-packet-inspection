@@ -1,4 +1,4 @@
-package com.tsf.dpi.dpiengine.client.dto;
+package com.tsf.dpi.common.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

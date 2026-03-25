@@ -1,7 +1,7 @@
 package com.tsf.dpi.dpiengine.client;
 
 import com.tsf.dpi.common.dto.RateLimitResponse;
-import com.tsf.dpi.dpiengine.client.dto.RateLimitRequest;
+import com.tsf.dpi.common.dto.RateLimitRequest;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
